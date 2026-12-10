@@ -1,7 +1,3 @@
-"""Sends each file made by make_test_pdfs.py to POST /extract, one at a time, and prints the status.
-
-    python scripts/bad_input_test.py [URL] [FOLDER]
-"""
 import json
 import sys
 

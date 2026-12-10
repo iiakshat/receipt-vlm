@@ -1,8 +1,3 @@
-"""FastAPI service. POST /extract: PDF in, JSON out, same response. One GPU job at a time.
-
-Policy for other requests: up to MAX_WAITING wait in line (a short burst is served, not rejected);
-beyond that -> 429 immediately; waiting longer than QUEUE_TIMEOUT_S -> 503. Both carry Retry-After.
-"""
 import asyncio
 import time
 from contextlib import asynccontextmanager
@@ -18,16 +13,16 @@ from app.service import JobTimeout, extract_pdf
 
 ml = {}
 gpu_lock = asyncio.Lock()
-active = 0  # requests running + waiting
+active = 0
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
-    ml["model"], ml["processor"] = load_model(), load_processor()  # loaded once, at startup
+async def lifespan(app):
+    ml["model"], ml["processor"] = load_model(), load_processor()
     yield
 
 
-app = FastAPI(title="Receipt extraction (fine-tuned Qwen2.5-VL-3B)", lifespan=lifespan)
+app = FastAPI(title="Receipt extraction", lifespan=lifespan)
 
 
 @app.get("/health")
@@ -38,7 +33,6 @@ async def health():
 @app.post("/extract", response_model=ExtractionResponse, response_model_by_alias=True)
 async def extract(file: UploadFile = File(...)):
     global active
-    # Validate before queueing, so bad files never wait for (or block) the GPU.
     data = await file.read(config.MAX_FILE_MB * 1024 * 1024 + 1)
     try:
         images, texts = await run_in_threadpool(load_pdf_pages, data)
@@ -59,6 +53,6 @@ async def extract(file: UploadFile = File(...)):
         except JobTimeout:
             raise HTTPException(504, f"Extraction took longer than {config.REQUEST_TIMEOUT_S:.0f}s.")
         finally:
-            gpu_lock.release()  # only after the GPU work has really finished
+            gpu_lock.release()
     finally:
         active -= 1

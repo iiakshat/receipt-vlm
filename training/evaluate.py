@@ -1,25 +1,15 @@
-"""Evaluation on the held-out CORD v2 test split (100 receipts, never used for training).
-
-    python -m training.evaluate run --adapter "" --out results/zeroshot.jsonl            # zero-shot
-    python -m training.evaluate run --adapter checkpoints/final --out results/finetuned.jsonl
-    python -m training.evaluate report results/zeroshot.jsonl results/finetuned.jsonl --md reports/evaluation.md
-
-`run` saves one JSON line per receipt (raw output, prediction, grounded prediction, ground truth, timings),
-so metrics can be recomputed without the GPU.
-"""
 import argparse
 import json
 import os
 import time
 from collections import Counter
 
-SCALARS = ["subtotal", "tax", "total"]  # store_name and date are not labelled in CORD v2
+SCALARS = ["subtotal", "tax", "total"]
 ITEM_FIELDS = ["name", "qty", "unit_price", "amount"]
 FIELDS = SCALARS + [f"line_items.{f}" for f in ITEM_FIELDS]
 
 
-# ---------------------------------------------------------------- run the model (GPU)
-def run(adapter: str, out: str, n: int, max_pixels: int):
+def run(adapter, out, n, max_pixels):
     import torch
     from datasets import load_dataset
 
@@ -57,13 +47,11 @@ def run(adapter: str, out: str, n: int, max_pixels: int):
             print(f"{i + 1}/{n}  {vlm_s:.1f}s  json_valid={pred is not None}", flush=True)
 
 
-# ---------------------------------------------------------------- metrics (CPU)
 def _norm(v):
     return round(float(v), 2) if isinstance(v, (int, float)) else " ".join(str(v).lower().split())
 
 
-def _values(receipt: dict, field: str) -> Counter:
-    """All values of a field in one receipt, as a multiset (line items can repeat)."""
+def _values(receipt, field):
     if field.startswith("line_items."):
         key = field.split(".")[1]
         return Counter(_norm(i[key]) for i in receipt["line_items"] if i.get(key) is not None)
@@ -71,8 +59,7 @@ def _values(receipt: dict, field: str) -> Counter:
     return Counter() if v is None else Counter([_norm(v)])
 
 
-def field_scores(records: list[dict], which: str) -> dict:
-    """Per-field precision / recall / F1 (micro, over values) and exact-match rate (per receipt)."""
+def field_scores(records, which):
     rows, all_tp, all_pred, all_gt = {}, 0, 0, 0
     for field in FIELDS:
         tp = n_pred = n_gt = exact = 0
@@ -96,9 +83,7 @@ def _prf(tp, n_pred, n_gt):
     return {"precision": p, "recall": r, "f1": 2 * p * r / (p + r) if p + r else 0.0}
 
 
-def hallucination_rate(records: list[dict], which: str) -> float:
-    """Share of non-null predicted values that are NOT printed on the receipt.
-    Reference = CORD's human-labelled words, not our OCR, so grounding is not graded by itself."""
+def hallucination_rate(records, which):
     from app.grounding import DocText
 
     bad = total = 0
@@ -119,7 +104,7 @@ def _pct(xs, q):
     return xs[min(len(xs) - 1, round(q * (len(xs) - 1)))]
 
 
-def summary(records: list[dict], gpu_usd_per_hour: float) -> dict:
+def summary(records, gpu_usd_per_hour):
     page_s = [r["vlm_s"] + r["ocr_s"] for r in records]
     p50 = _pct(page_s, 0.5)
     return {
@@ -144,7 +129,7 @@ def _fmt(v):
     return f"{v:.3f}" if isinstance(v, float) else str(v)
 
 
-def report(paths: list[str], limit: int, gpu_usd_per_hour: float) -> str:
+def report(paths, limit, gpu_usd_per_hour):
     runs = {}
     for path in paths:
         with open(path, encoding="utf-8") as f:
@@ -172,8 +157,8 @@ if __name__ == "__main__":
     r.add_argument("--max_pixels", type=int, default=768 * 28 * 28)
     rep = sub.add_parser("report")
     rep.add_argument("paths", nargs="+")
-    rep.add_argument("--limit", type=int, default=None, help="use only the first N receipts of each run")
-    rep.add_argument("--gpu_usd_per_hour", type=float, default=0.35, help="assumed T4 price; check your cloud")
+    rep.add_argument("--limit", type=int, default=None)
+    rep.add_argument("--gpu_usd_per_hour", type=float, default=0.35)
     rep.add_argument("--md", default="")
     a = ap.parse_args()
     if a.cmd == "run":

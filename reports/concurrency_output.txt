@@ -1,0 +1,7 @@
+Sending 5 parallel requests to http://localhost:8000/extract ...
+request 1: HTTP 429  answered after   0.3s  Busy: one job is running and the queue is full. (Retry-After: 30)
+request 4: HTTP 429  answered after   0.3s  Busy: one job is running and the queue is full. (Retry-After: 30)
+request 2: HTTP 200  answered after  23.6s  total=60000.0 items=1
+request 5: HTTP 200  answered after  39.3s  total=60000.0 items=1
+request 3: HTTP 200  answered after  55.0s  total=60000.0 items=1
+status codes: [200, 200, 200, 429, 429]

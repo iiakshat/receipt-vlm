@@ -1,42 +1,32 @@
-"""Grounding: a value is returned only if it can be found in the page's own text.
-
-Page text comes from the PDF text layer when there is one (exact, free), otherwise from RapidOCR
-(a small CPU OCR model). This is independent of the VLM, so it catches values the VLM invented.
-"""
 import re
 
+import numpy as np
 from dateutil import parser as dateparser
 from rapidfuzz import fuzz
 
-from app.schema import Receipt, to_number
+from app.schema import to_number
 
-FUZZY_THRESHOLD = 85  # tolerates a couple of OCR character errors in names
+FUZZY_THRESHOLD = 85
 DATE_RE = r"\d{1,4}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}\s?[A-Za-z]{3,9}\.?,?\s?\d{2,4}"
 _ocr = None
 
 
-def page_lines(image, pdf_text: str = "") -> list[str]:
-    if len(pdf_text.strip()) > 20:  # digital PDF: trust its text layer
+def page_lines(image, pdf_text=""):
+    if len(pdf_text.strip()) > 20:
         return pdf_text.splitlines()
     global _ocr
     if _ocr is None:
         from rapidocr import RapidOCR
-
         _ocr = RapidOCR()
-    import numpy as np
-
-    result = _ocr(np.array(image.convert("RGB")))
-    return list(result.txts or [])
+    return list(_ocr(np.array(image.convert("RGB"))).txts or [])
 
 
-def _norm(s) -> str:
+def _norm(s):
     return re.sub(r"[^a-z0-9]", "", str(s).lower())
 
 
 class DocText:
-    """Searchable view of a page's text: normalised string, every number, every date."""
-
-    def __init__(self, lines: list[str]):
+    def __init__(self, lines):
         joined = " ".join(lines)
         self.text = _norm(joined)
         self.numbers = [n for tok in re.findall(r"\d[\d.,]*", joined) if (n := to_number(tok)) is not None]
@@ -48,38 +38,34 @@ class DocText:
                 except (ValueError, OverflowError):
                     pass
 
-    def has_text(self, value) -> bool:
+    def has_text(self, value):
         v = _norm(value)
-        if len(v) <= 3:  # too short for fuzzy matching
+        if len(v) <= 3:
             return bool(v) and v in self.text
         return fuzz.partial_ratio(v, self.text) >= FUZZY_THRESHOLD
 
-    def has_number(self, value) -> bool:
+    def has_number(self, value):
         return any(abs(n - abs(value)) < 0.01 for n in self.numbers)
 
-    def has_date(self, iso: str) -> bool:
+    def has_date(self, iso):
         return iso in self.dates
 
 
-def _close(a: float, b: float) -> bool:
+def _close(a, b):
     return abs(a - b) <= max(1.0, 0.01 * abs(b))
 
 
-def sanity_checks(r: dict) -> dict:
-    """Arithmetic checks. They flag problems (True/False, None = not checkable); they do not delete values,
-    because real receipts add service charges and discounts that break the simple formulas."""
+def sanity_checks(r):
     amounts = [i["amount"] for i in r["line_items"]]
-    items_ok = None
+    items_ok = total_ok = None
     if r["subtotal"] is not None and amounts and None not in amounts:
         items_ok = _close(sum(amounts), r["subtotal"])
-    total_ok = None
     if None not in (r["subtotal"], r["tax"], r["total"]):
         total_ok = _close(r["subtotal"] + r["tax"], r["total"])
     return {"line_items_sum_to_subtotal": items_ok, "subtotal_plus_tax_equals_total": total_ok}
 
 
-def ground(receipt: Receipt, lines: list[str]) -> dict:
-    """Keep verified values, null out unverified ones, drop line items whose name is not on the page."""
+def ground(receipt, lines):
     doc = DocText(lines)
     verification = {}
 

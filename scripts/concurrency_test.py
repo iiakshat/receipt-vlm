@@ -1,10 +1,3 @@
-"""Sends 5 requests to POST /extract at the same moment and prints what happened to each.
-
-    python scripts/concurrency_test.py [URL] [PDF]
-
-Expected with the default policy (1 running + 2 waiting): three 200s answered one after another
-(the GPU runs one job at a time), two 429s answered immediately.
-"""
 import asyncio
 import sys
 import time
@@ -18,8 +11,10 @@ PDF = sys.argv[2] if len(sys.argv) > 2 else "samples/receipt.pdf"
 async def send(client, i, pdf, t0):
     r = await client.post(URL, files={"file": ("receipt.pdf", pdf, "application/pdf")})
     body = r.json()
-    detail = f"total={body.get('total')} items={len(body.get('line_items', []))}" if r.status_code == 200 \
-        else f"{body.get('detail')} (Retry-After: {r.headers.get('retry-after')})"
+    if r.status_code == 200:
+        detail = f"total={body.get('total')} items={len(body.get('line_items', []))}"
+    else:
+        detail = f"{body.get('detail')} (Retry-After: {r.headers.get('retry-after')})"
     print(f"request {i}: HTTP {r.status_code}  answered after {time.perf_counter() - t0:5.1f}s  {detail}", flush=True)
     return r.status_code
 

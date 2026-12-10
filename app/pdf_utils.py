@@ -1,4 +1,3 @@
-"""Validates an uploaded PDF and renders its pages to images (+ text layer, if the PDF has one)."""
 import pymupdf
 from PIL import Image
 
@@ -6,12 +5,12 @@ from app import config
 
 
 class BadPDF(ValueError):
-    def __init__(self, status: int, message: str):
+    def __init__(self, status, message):
         super().__init__(message)
         self.status = status
 
 
-def load_pdf_pages(data: bytes) -> tuple[list[Image.Image], list[str]]:
+def load_pdf_pages(data):
     if not data:
         raise BadPDF(400, "Empty file.")
     if len(data) > config.MAX_FILE_MB * 1024 * 1024:
@@ -34,5 +33,5 @@ def load_pdf_pages(data: bytes) -> tuple[list[Image.Image], list[str]]:
             images.append(Image.frombytes("RGB", (pix.width, pix.height), pix.samples))
             texts.append(page.get_text())
     except Exception:
-        raise BadPDF(400, "PDF pages could not be rendered (corrupt file).")
+        raise BadPDF(400, "PDF pages could not be rendered.")
     return images, texts

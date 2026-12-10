@@ -1,4 +1,3 @@
-"""PDF pages -> grounded, schema-valid JSON. Runs while holding the GPU lock."""
 import time
 
 from app.extractor import parse_output, run_vlm
@@ -10,9 +9,7 @@ class JobTimeout(Exception):
     pass
 
 
-def merge_pages(pages: list[Receipt]) -> Receipt:
-    """Multi-page PDF -> one receipt: header fields from the first page that has them,
-    totals from the last page that has them (totals are printed at the end), items concatenated."""
+def merge_pages(pages):
     def first(field):
         return next((getattr(p, field) for p in pages if getattr(p, field) is not None), None)
 
@@ -20,13 +17,16 @@ def merge_pages(pages: list[Receipt]) -> Receipt:
         return next((getattr(p, field) for p in reversed(pages) if getattr(p, field) is not None), None)
 
     return Receipt(
-        store_name=first("store_name"), date=first("date"),
+        store_name=first("store_name"),
+        date=first("date"),
         line_items=[item for p in pages for item in p.line_items],
-        subtotal=last("subtotal"), tax=last("tax"), total=last("total"),
+        subtotal=last("subtotal"),
+        tax=last("tax"),
+        total=last("total"),
     )
 
 
-def extract_pdf(model, processor, images, texts, deadline: float) -> dict:
+def extract_pdf(model, processor, images, texts, deadline):
     pages, lines, valid = [], [], 0
     for image, text in zip(images, texts):
         remaining = deadline - time.monotonic()
@@ -34,9 +34,9 @@ def extract_pdf(model, processor, images, texts, deadline: float) -> dict:
             raise JobTimeout()
         receipt = parse_output(run_vlm(model, processor, image, max_time=remaining))
         valid += receipt is not None
-        pages.append(receipt or Receipt())  # invalid model output -> empty result, never a guess
+        pages.append(receipt or Receipt())
         lines += page_lines(image, text)
-    if time.monotonic() > deadline:  # generation was cut off by max_time: the output is incomplete
+    if time.monotonic() > deadline:
         raise JobTimeout()
 
     result = ground(merge_pages(pages), lines)
