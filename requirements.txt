@@ -1,0 +1,18 @@
+# torch comes from Colab / the Docker base image.
+transformers==4.57.1
+peft==0.17.1
+accelerate>=1.2
+bitsandbytes>=0.45
+datasets>=3.0
+pymupdf>=1.24
+rapidocr>=3.0,<4
+onnxruntime>=1.18
+rapidfuzz>=3.0
+python-dateutil>=2.9
+pydantic>=2.6
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+httpx>=0.27
+pillow
+pytest
